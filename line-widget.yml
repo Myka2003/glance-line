@@ -1,0 +1,85 @@
+# glance-line · 周时长折线（示例：Grafana 数据源版）
+# 数据源: Grafana /api/ds/query (neon-lifelog), 帧列 x/s0/lb
+# 依赖: 环境变量 GRAFANA_VIEWER_TOKEN (Viewer 权限)
+# 悬停: Glance 原生 popover (data-popover-type="text")
+
+          - type: custom-api
+            title: 周时长
+            title-url: https://lifelog-grafana.vercel.app/d/lifelog-home/lifelog-overview
+            url: https://lifelog-grafana.vercel.app/api/ds/query
+            method: POST
+            cache: 15m
+            headers:
+              Authorization: Bearer ${GRAFANA_VIEWER_TOKEN}
+              Content-Type: application/json
+            body-type: json
+            body:
+              queries:
+                - refId: lineDays
+                  datasource:
+                    uid: neon-lifelog
+                    type: postgres
+                  rawQuery: true
+                  format: table
+                  rawSql: "SELECT to_char(date_trunc('week', local_date),'YYYY-MM-DD') AS x, round(sum(duration_s)/3600.0,1) AS s0, '' AS lb FROM activity.session GROUP BY x ORDER BY x;"
+            options:
+              refId: lineDays
+              unit: " 小时"
+              legend: "周时长（小时）"
+            template: |
+              {{ $refId := .Options.StringOr "refId" "lineDays" }}
+              {{ $root := . }}
+              {{ $framePath := printf "results.%s.frames.0" $refId }}
+              {{ $values := .JSON.Array (printf "%s.data.values" $framePath) }}
+              {{ $xs := .JSON.Array (printf "%s.data.values.0" $framePath) }}
+              {{ $nCols := len $values }}
+              {{ $labels := .JSON.Array (printf "%s.data.values.%d" $framePath (sub $nCols 1)) }}
+              {{ $nSeries := sub $nCols 2 }}
+              {{ $unit := .Options.StringOr "unit" "" }}
+              {{ $legendOpt := .Options.StringOr "legend" "" }}
+              {{ $height := .Options.IntOr "height" 150 }}
+              {{ $width := 720 }}{{ $padL := 28 }}{{ $padR := 8 }}{{ $padT := 16 }}{{ $padB := 22 }}
+              {{ $plotW := sub $width (add $padL $padR) }}{{ $plotH := sub $height (add $padT $padB) }}
+              {{ $n := len $xs }}
+              {{ $minY := 0.0 }}{{ $maxY := 0.0 }}{{ $first := true }}
+              {{ range $s := $nSeries }}
+                {{ $col := add 1 $s }}
+                {{ $valsS := $root.JSON.Array (printf "%s.data.values.%d" $framePath $col) }}
+                {{ range $valsS }}{{ $v := .Float "" }}{{ if $first }}{{ $minY = $v }}{{ $maxY = $v }}{{ $first = false }}{{ else }}{{ if lt $v $minY }}{{ $minY = $v }}{{ end }}{{ if gt $v $maxY }}{{ $maxY = $v }}{{ end }}{{ end }}{{ end }}
+              {{ end }}
+              {{ if le $maxY $minY }}{{ $maxY = add $minY 1.0 }}{{ end }}
+              {{ $spanY := sub $maxY $minY }}
+              <div class="lifelog-line-scroll"><div class="lifelog-line-wrap">
+                <svg class="lifelog-line-svg" viewBox="0 0 {{ $width }} {{ $height }}" preserveAspectRatio="xMidYMin meet" xmlns="http://www.w3.org/2000/svg">
+                  {{ range $i, $x := $xs }}
+                    {{ $px := 0.0 }}{{ if gt $n 1 }}{{ $px = add (toFloat $padL) (div (mul (toFloat $i) (toFloat $plotW)) (toFloat (sub $n 1))) }}{{ else }}{{ $px = toFloat $padL }}{{ end }}
+                    {{ if eq (mod $i 6) 0 }}<text x="{{ printf "%.1f" $px }}" y="{{ sub $height 2 }}" text-anchor="middle" font-size="9" fill="var(--color-text-subdue)">{{ $x.String "" }}</text>{{ end }}
+                  {{ end }}
+                  <text x="0" y="12" font-size="9" fill="var(--color-text-subdue)">{{ printf "%.1f" $maxY }}{{ $unit }}</text>
+                  <text x="0" y="{{ sub $height $padB }}" font-size="9" fill="var(--color-text-subdue)">{{ printf "%.1f" $minY }}{{ $unit }}</text>
+                  {{ range $s := $nSeries }}
+                    {{ $col := add 1 $s }}
+                    {{ $valsS := $root.JSON.Array (printf "%s.data.values.%d" $framePath $col) }}
+                    {{ $color := "#3fb950" }}{{ $cm := mod $s 8 }}{{ if eq $cm 1 }}{{ $color = "#58a6ff" }}{{ else if eq $cm 2 }}{{ $color = "#d29922" }}{{ else if eq $cm 3 }}{{ $color = "#f778ba" }}{{ else if eq $cm 4 }}{{ $color = "#a371f7" }}{{ else if eq $cm 5 }}{{ $color = "#39c5cf" }}{{ else if eq $cm 6 }}{{ $color = "#ff7b72" }}{{ else if eq $cm 7 }}{{ $color = "#79c0ff" }}{{ end }}
+                    {{ $path := "" }}
+                    {{ range $i, $vObj := $valsS }}
+                      {{ $exists := $vObj.Exists "" }}
+                      {{ $raw := $vObj.String "" }}
+                      {{ if and $exists (ne $raw "") }}
+                        {{ $v := $vObj.Float "" }}
+                        {{ $px := 0.0 }}{{ if gt $n 1 }}{{ $px = add (toFloat $padL) (div (mul (toFloat $i) (toFloat $plotW)) (toFloat (sub $n 1))) }}{{ else }}{{ $px = toFloat $padL }}{{ end }}
+                        {{ $py := sub (toFloat (add $padT $plotH)) (div (mul (sub $v $minY) (toFloat $plotH)) $spanY) }}
+                        {{ if eq $path "" }}{{ $path = printf "M%.1f,%.1f" $px $py }}{{ else }}{{ $path = concat $path (printf " L%.1f,%.1f" $px $py) }}{{ end }}
+                      {{ end }}
+                    {{ end }}
+                    {{ if ne $path "" }}<path d="{{ $path }}" fill="none" stroke="{{ $color }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>{{ end }}
+                  {{ end }}
+                  {{ range $i, $x := $xs }}
+                    {{ $px := 0.0 }}{{ if gt $n 1 }}{{ $px = add (toFloat $padL) (div (mul (toFloat $i) (toFloat $plotW)) (toFloat (sub $n 1))) }}{{ else }}{{ $px = toFloat $padL }}{{ end }}
+                    {{ $lb := "" }}{{ if lt $i (len $labels) }}{{ $lb = (index $labels $i).String "" }}{{ end }}
+                    {{ $pop := printf "%s" ($x.String "") }}{{ if ne $lb "" }}{{ $pop = concat $pop "\n" $lb }}{{ end }}
+                    <rect x="{{ printf "%.1f" (sub $px 4.0) }}" y="{{ $padT }}" width="8" height="{{ $plotH }}" fill="transparent" class="lifelog-line-hit" data-popover-type="text" data-popover-text="{{ $pop }}" data-popover-position="above" data-popover-show-delay="0"><title>{{ $pop }}</title></rect>
+                  {{ end }}
+                </svg>
+              </div></div>
+              {{ if ne $legendOpt "" }}<div class="size-h6 color-subdue lifelog-line-legend">{{ $legendOpt }}</div>{{ end }}

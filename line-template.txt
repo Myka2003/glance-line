@@ -1,0 +1,74 @@
+{{- /*
+  glance-line · 通用多系列折线图模板（Glance custom-api）
+  改编自 glance-heatmap 的帧列契约与悬停规范（中文月份、原生 popover、等比方格无关）。
+
+  数据契约（Grafana /ds/query 帧）:
+    results.<refId>.frames[0].data.values = [
+      xs[],          // x 轴标签（日期文本，如 2026-01 / 2026-01-05）
+      s0[], s1[], ...// 每列一个系列的当日/当窗数值(float)，列数即系列数(null 断线)
+      labels[]       // 恒为最后一列：悬停明细纯文本(\n 分行)
+    ]
+    系列名不在模板内：图例文案由 SQL 在 labels 里给出，或 options.legend 用 | 分隔与列序对齐。
+    仅 1 列 series 时退化为单线。
+
+  options:
+    refId  string  帧 refId（默认 lineDays）
+    height int     SVG 逻辑高（默认 150）
+    unit   string  y 轴单位后缀（拼进图例/提示，模板不硬编码业务单位）
+*/ -}}
+{{ $refId := .Options.StringOr "refId" "lineDays" }}
+{{ $root := . }}
+{{ $framePath := printf "results.%s.frames.0" $refId }}
+{{ $values := .JSON.Array (printf "%s.data.values" $framePath) }}
+{{ $xs := .JSON.Array (printf "%s.data.values.0" $framePath) }}
+{{ $nCols := len $values }}
+{{ $labels := .JSON.Array (printf "%s.data.values.%d" $framePath (sub $nCols 1)) }}
+{{ $nSeries := sub $nCols 2 }}
+{{ $unit := .Options.StringOr "unit" "" }}
+{{ $legendOpt := .Options.StringOr "legend" "" }}
+{{ $height := .Options.IntOr "height" 150 }}
+{{ $width := 720 }}{{ $padL := 28 }}{{ $padR := 8 }}{{ $padT := 16 }}{{ $padB := 22 }}
+{{ $plotW := sub $width (add $padL $padR) }}{{ $plotH := sub $height (add $padT $padB) }}
+{{ $n := len $xs }}
+{{ $minY := 0.0 }}{{ $maxY := 0.0 }}{{ $first := true }}
+{{ range $s := $nSeries }}
+  {{ $col := add 1 $s }}
+  {{ $valsS := $root.JSON.Array (printf "%s.data.values.%d" $framePath $col) }}
+  {{ range $valsS }}{{ $v := .Float "" }}{{ if $first }}{{ $minY = $v }}{{ $maxY = $v }}{{ $first = false }}{{ else }}{{ if lt $v $minY }}{{ $minY = $v }}{{ end }}{{ if gt $v $maxY }}{{ $maxY = $v }}{{ end }}{{ end }}{{ end }}
+{{ end }}
+{{ if le $maxY $minY }}{{ $maxY = add $minY 1.0 }}{{ end }}
+{{ $spanY := sub $maxY $minY }}
+<div class="lifelog-line-scroll"><div class="lifelog-line-wrap">
+  <svg class="lifelog-line-svg" viewBox="0 0 {{ $width }} {{ $height }}" preserveAspectRatio="xMidYMin meet" xmlns="http://www.w3.org/2000/svg">
+    {{ range $i, $x := $xs }}
+      {{ $px := 0.0 }}{{ if gt $n 1 }}{{ $px = add (toFloat $padL) (div (mul (toFloat $i) (toFloat $plotW)) (toFloat (sub $n 1))) }}{{ else }}{{ $px = toFloat $padL }}{{ end }}
+      {{ if eq (mod $i 6) 0 }}<text x="{{ printf "%.1f" $px }}" y="{{ sub $height 2 }}" text-anchor="middle" font-size="9" fill="var(--color-text-subdue)">{{ $x.String "" }}</text>{{ end }}
+    {{ end }}
+    <text x="0" y="12" font-size="9" fill="var(--color-text-subdue)">{{ printf "%.1f" $maxY }}{{ $unit }}</text>
+    <text x="0" y="{{ sub $height $padB }}" font-size="9" fill="var(--color-text-subdue)">{{ printf "%.1f" $minY }}{{ $unit }}</text>
+    {{ range $s := $nSeries }}
+      {{ $col := add 1 $s }}
+      {{ $valsS := $root.JSON.Array (printf "%s.data.values.%d" $framePath $col) }}
+      {{ $color := "#3fb950" }}{{ $cm := mod $s 8 }}{{ if eq $cm 1 }}{{ $color = "#58a6ff" }}{{ else if eq $cm 2 }}{{ $color = "#d29922" }}{{ else if eq $cm 3 }}{{ $color = "#f778ba" }}{{ else if eq $cm 4 }}{{ $color = "#a371f7" }}{{ else if eq $cm 5 }}{{ $color = "#39c5cf" }}{{ else if eq $cm 6 }}{{ $color = "#ff7b72" }}{{ else if eq $cm 7 }}{{ $color = "#79c0ff" }}{{ end }}
+      {{ $path := "" }}
+      {{ range $i, $vObj := $valsS }}
+        {{ $exists := $vObj.Exists "" }}
+        {{ $raw := $vObj.String "" }}
+        {{ if and $exists (ne $raw "") }}
+          {{ $v := $vObj.Float "" }}
+          {{ $px := 0.0 }}{{ if gt $n 1 }}{{ $px = add (toFloat $padL) (div (mul (toFloat $i) (toFloat $plotW)) (toFloat (sub $n 1))) }}{{ else }}{{ $px = toFloat $padL }}{{ end }}
+          {{ $py := sub (toFloat (add $padT $plotH)) (div (mul (sub $v $minY) (toFloat $plotH)) $spanY) }}
+          {{ if eq $path "" }}{{ $path = printf "M%.1f,%.1f" $px $py }}{{ else }}{{ $path = concat $path (printf " L%.1f,%.1f" $px $py) }}{{ end }}
+        {{ end }}
+      {{ end }}
+      {{ if ne $path "" }}<path d="{{ $path }}" fill="none" stroke="{{ $color }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>{{ end }}
+    {{ end }}
+    {{ range $i, $x := $xs }}
+      {{ $px := 0.0 }}{{ if gt $n 1 }}{{ $px = add (toFloat $padL) (div (mul (toFloat $i) (toFloat $plotW)) (toFloat (sub $n 1))) }}{{ else }}{{ $px = toFloat $padL }}{{ end }}
+      {{ $lb := "" }}{{ if lt $i (len $labels) }}{{ $lb = (index $labels $i).String "" }}{{ end }}
+      {{ $pop := printf "%s" ($x.String "") }}{{ if ne $lb "" }}{{ $pop = concat $pop "\n" $lb }}{{ end }}
+      <rect x="{{ printf "%.1f" (sub $px 4.0) }}" y="{{ $padT }}" width="8" height="{{ $plotH }}" fill="transparent" class="lifelog-line-hit" data-popover-type="text" data-popover-text="{{ $pop }}" data-popover-position="above" data-popover-show-delay="0"><title>{{ $pop }}</title></rect>
+    {{ end }}
+  </svg>
+</div></div>
+{{ if ne $legendOpt "" }}<div class="size-h6 color-subdue lifelog-line-legend">{{ $legendOpt }}</div>{{ end }}

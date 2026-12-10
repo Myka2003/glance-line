@@ -1,0 +1,15 @@
+/* glance-line · 多系列折线（通用） */
+.lifelog-line-scroll { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.lifelog-line-scroll::-webkit-scrollbar { display: none; }
+.lifelog-line-wrap { width: 100%; min-width: 520px; }
+.lifelog-line-svg { display: block; width: 100%; height: auto; }
+.lifelog-line-legend { margin-top: 4px; text-align: center; }
+body:has(.lifelog-line-hit:hover) .popover-content,
+body:has(.lifelog-line-hit.popover-active) .popover-content {
+  white-space: pre-line;
+  width: max-content;
+  max-width: min(92vw, 380px);
+  line-height: 1.5;
+  font-size: var(--font-size-h6);
+  font-variant-numeric: tabular-nums;
+}
