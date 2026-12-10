@@ -27,7 +27,7 @@
 {{ $unit := .Options.StringOr "unit" "" }}
 {{ $legendOpt := .Options.StringOr "legend" "" }}
 {{ $height := .Options.IntOr "height" 150 }}
-{{ $width := 720 }}{{ $padL := 28 }}{{ $padR := 8 }}{{ $padT := 16 }}{{ $padB := 22 }}
+{{ $width := 720 }}{{ $padL := 44 }}{{ $padR := 8 }}{{ $padT := 18 }}{{ $padB := 26 }}
 {{ $plotW := sub $width (add $padL $padR) }}{{ $plotH := sub $height (add $padT $padB) }}
 {{ $n := len $xs }}
 {{ $minY := 0.0 }}{{ $maxY := 0.0 }}{{ $first := true }}
@@ -36,20 +36,20 @@
   {{ $valsS := $root.JSON.Array (printf "%s.data.values.%d" $framePath $col) }}
   {{ range $valsS }}{{ $v := .Float "" }}{{ if $first }}{{ $minY = $v }}{{ $maxY = $v }}{{ $first = false }}{{ else }}{{ if lt $v $minY }}{{ $minY = $v }}{{ end }}{{ if gt $v $maxY }}{{ $maxY = $v }}{{ end }}{{ end }}{{ end }}
 {{ end }}
-{{ if le $maxY $minY }}{{ $maxY = add $minY 1.0 }}{{ end }}
+{{ if not (gt $maxY $minY) }}{{ $maxY = add $minY 1.0 }}{{ end }}
 {{ $spanY := sub $maxY $minY }}
 <div class="lifelog-line-scroll"><div class="lifelog-line-wrap">
   <svg class="lifelog-line-svg" viewBox="0 0 {{ $width }} {{ $height }}" preserveAspectRatio="xMidYMin meet" xmlns="http://www.w3.org/2000/svg">
     {{ range $i, $x := $xs }}
       {{ $px := 0.0 }}{{ if gt $n 1 }}{{ $px = add (toFloat $padL) (div (mul (toFloat $i) (toFloat $plotW)) (toFloat (sub $n 1))) }}{{ else }}{{ $px = toFloat $padL }}{{ end }}
-      {{ if eq (mod $i 6) 0 }}<text x="{{ printf "%.1f" $px }}" y="{{ sub $height 2 }}" text-anchor="middle" font-size="9" fill="var(--color-text-subdue)">{{ $x.String "" }}</text>{{ end }}
+      {{ if eq (mod $i 6) 0 }}<text x="{{ printf "%.1f" $px }}" y="{{ sub $height 2 }}" text-anchor="middle" font-size="11" fill="var(--color-text-subdue)">{{ $x.String "" }}</text>{{ end }}
     {{ end }}
-    <text x="0" y="12" font-size="9" fill="var(--color-text-subdue)">{{ printf "%.1f" $maxY }}{{ $unit }}</text>
-    <text x="0" y="{{ sub $height $padB }}" font-size="9" fill="var(--color-text-subdue)">{{ printf "%.1f" $minY }}{{ $unit }}</text>
+    <text x="0" y="12" font-size="11" fill="var(--color-text-subdue)">{{ printf "%.1f" $maxY }}{{ $unit }}</text>
+    <text x="0" y="{{ sub $height $padB }}" font-size="11" fill="var(--color-text-subdue)">{{ printf "%.1f" $minY }}{{ $unit }}</text>
     {{ range $s := $nSeries }}
       {{ $col := add 1 $s }}
       {{ $valsS := $root.JSON.Array (printf "%s.data.values.%d" $framePath $col) }}
-      {{ $color := "#3fb950" }}{{ $cm := mod $s 8 }}{{ if eq $cm 1 }}{{ $color = "#58a6ff" }}{{ else if eq $cm 2 }}{{ $color = "#d29922" }}{{ else if eq $cm 3 }}{{ $color = "#f778ba" }}{{ else if eq $cm 4 }}{{ $color = "#a371f7" }}{{ else if eq $cm 5 }}{{ $color = "#39c5cf" }}{{ else if eq $cm 6 }}{{ $color = "#ff7b72" }}{{ else if eq $cm 7 }}{{ $color = "#79c0ff" }}{{ end }}
+      {{ $color := "var(--lifelog-s0, #3fb950)" }}{{ $cm := mod $s 8 }}{{ if eq $cm 1 }}{{ $color = "var(--lifelog-s1, #58a6ff)" }}{{ else if eq $cm 2 }}{{ $color = "var(--lifelog-s2, #d29922)" }}{{ else if eq $cm 3 }}{{ $color = "var(--lifelog-s3, #f778ba)" }}{{ else if eq $cm 4 }}{{ $color = "var(--lifelog-s4, #a371f7)" }}{{ else if eq $cm 5 }}{{ $color = "var(--lifelog-s5, #39c5cf)" }}{{ else if eq $cm 6 }}{{ $color = "var(--lifelog-s6, #ff7b72)" }}{{ else if eq $cm 7 }}{{ $color = "var(--lifelog-s7, #79c0ff)" }}{{ end }}
       {{ $path := "" }}
       {{ $started := false }}
       {{ range $i, $vObj := $valsS }}
@@ -67,7 +67,7 @@
       {{ $px := 0.0 }}{{ if gt $n 1 }}{{ $px = add (toFloat $padL) (div (mul (toFloat $i) (toFloat $plotW)) (toFloat (sub $n 1))) }}{{ else }}{{ $px = toFloat $padL }}{{ end }}
       {{ $lb := "" }}{{ if lt $i (len $labels) }}{{ $lb = (index $labels $i).String "" }}{{ end }}
       {{ $pop := printf "%s" ($x.String "") }}{{ if ne $lb "" }}{{ $pop = concat $pop "\n" $lb }}{{ end }}
-      <rect x="{{ printf "%.1f" (sub $px 4.0) }}" y="{{ $padT }}" width="8" height="{{ $plotH }}" fill="transparent" class="lifelog-line-hit" data-popover-type="text" data-popover-text="{{ $pop }}" data-popover-position="above" data-popover-show-delay="0"><title>{{ $pop }}</title></rect>
+      <rect x="{{ printf "%.1f" (sub $px 4.0) }}" y="{{ $padT }}" width="8" height="{{ $plotH }}" fill="transparent" class="lifelog-line-hit" data-popover-type="text" data-popover-text="{{ $pop }}" data-popover-position="above" data-popover-show-delay="0"></rect>
     {{ end }}
   </svg>
 </div></div>
